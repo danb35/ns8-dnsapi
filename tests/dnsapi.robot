@@ -655,6 +655,22 @@ Check that dnsapi stops adding domains when it is no longer a delegate
     ...    {"zone": "${ZONE_HOSTED}", "provider": "powerdns", "credentials": ${PDNS_CREDENTIALS}, "dry_run": true}
     ...    code=not_permitted
 
+Check that no secret is kept in Redis
+    # NS8 keeps each task's input (masked by key name), output and error in
+    # Redis for hours; only input is masked. By now the suite has made keys
+    # from the shell and through the API, and sent the DNS host's key through
+    # dnsapi to dnshelper (phase 2). None of them may be in any task record,
+    # of any module, or in dnsapi's environment. Only the secret part of each
+    # key is looked for: its id is not secret.
+    @{secrets} =    Evaluate    [k.split('_', 2)[2] for k in ($OPERATOR_KEY, $ACME_KEY, $TENANT_KEY, $KEY_A, $KEY_A_READ, $KEY_B, $KEY_B_ACME)] + [$PDNS_KEY]
+    ${patterns} =    Evaluate    ' '.join("-e '" + s + "'" for s in $secrets)
+    ${count} =    Execute Command    redis-cli --scan --pattern 'task/*' | wc -l
+    Should Be True    int($count) > 0    no task records found in Redis
+    ${found}    ${rc} =    Execute Command
+    ...    { redis-cli --scan --pattern 'task/*' | sed 's/^/GET /' | redis-cli; redis-cli hgetall module/${module_id}/environment; } | grep -F -c ${patterns}
+    ...    return_rc=True
+    Should Be Equal    ${found}    0    a secret is in Redis
+
 Take screenshots of the pages
     # With dnshelper, two tenants with zones and their keys, so the pages show
     # what an administrator sees, without the "dnshelper missing" notices.

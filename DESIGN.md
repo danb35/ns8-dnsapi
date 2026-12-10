@@ -578,6 +578,29 @@ manages. `configure-module` then publishes it itself, so that the Let's Encrypt 
 - **Audit:** one journald line per request that changes anything: key id, tenant, zone, records
   added and removed, outcome. Never the key. dnshelper records the same change with
   `on_behalf_of` (dnshelper 0.7.0), so its snapshot history and audit line name the tenant too.
+- **No secret in task records** (issue #33, checked 2026-12-10). NS8 keeps every task's input,
+  output and error in Redis for 8 hours. Before storing the input, ns8-core masks the value of
+  every key, at any depth, whose name ends in `password`, `secret`, `token`, `key` or `pass`
+  (`obscureTaskInput()` in `core/agent/htask.go`). Output and error are stored as they are.
+  - No dnsapi action takes or returns a key: `create-key` takes the id and the SHA-256, and
+    every action that returns keys returns `key_view()`, which has neither hash nor secret.
+    `bin/create-key` prints the key on the terminal under `runagent`, not as task output. Errors,
+    audit lines and Activity entries name key ids only; `revoke-exposed-key` gets the id and the
+    client address, never the key.
+  - The only secrets in task input are a customer's DNS host credentials (phase 2), sent to
+    dnshelper as `fields` of `validate-zone` and `add-credential`. Every field dnshelper's
+    provider registry marks secret has a name NS8 masks (checked 2026-12-10 against dnshelper
+    master, `helper/internal/registry/providers.go`). dnshelper's unit test
+    `TestSecretFieldNamesAreMaskedInTaskInput` (`secrets_test.go`, since 0.9.0-testing.1, for
+    danb35/ns8-dnshelper#142) fails if a new provider breaks that.
+  - The broker logs the action and target of a refused or failed task, never its data.
+  - The robot suite checks it: once it has made keys from the shell and through the API and sent
+    PowerDNS credentials through `POST /v1/zones` and `/v1/zones/provision`, no secret part of a
+    key and not the PowerDNS key may appear in any task record in Redis or in dnsapi's
+    environment.
+  - A new action must keep to this: take a hash, not a secret, and return nothing secret. If one
+    ever must return a secret, it seals it with a public key the caller sends, as ns8-kopia
+    does, and answers in clear only without one.
 - **Blast radius of a compromise:** the attacker gets the module's NS8 identity, which is
   dnshelper's `dnswriter` role limited by its policy rules, plus Traefik `routeadm` on the node.
   The `routeadm` grant is the wider of the two: it covers every route on the node, not only this

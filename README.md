@@ -280,6 +280,11 @@ history names the tenant.
   call this module's own actions through its `selfadm` role, granted in
   `create-module/10grants` (and `update-module.d/10grants`). A key's secret is made by the caller
   and only its hash reaches an action, so no secret is ever kept in Redis.
+- **No secret in task output.** NS8 masks secret-looking names in a task's input before it
+  stores it in Redis, but stores output and errors as they are. An action must never take or
+  return a key or a credential except under a masked name (`…password`, `…secret`, `…token`,
+  `…key`, `…pass`) in its input. The robot suite fails if a key or the test PowerDNS key is in
+  any task record. DESIGN.md (Security, No secret in task records) has the details.
 - **State** (`pypkg/dnsapi/state.py`): `api/settings.json`, `api/tenants.json`,
   `api/keys.json`, all 0600, replaced atomically under a lock; `api/runtime.json`, written by
   `bin/discover-runtime` (Traefik's `PROXIES_DEPTH`); `usage/last-used.json`, written by the

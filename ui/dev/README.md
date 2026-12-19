@@ -24,7 +24,7 @@ then open <http://127.0.0.1:8099/>. Without Node.js on the machine, build in a c
 
 ```bash
 docker run --rm -v "$PWD:/usr/src" -w /usr/src/ui -e NODE_OPTIONS=--openssl-legacy-provider \
-    docker.io/library/node:26.13.1-slim \
+    docker.io/library/node:26.15.1-slim \
     sh -c "npm install -g corepack@0.36.0 && corepack enable && yarn install && yarn build"
 ```
 
